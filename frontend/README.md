@@ -1,6 +1,6 @@
 # E-Commerce Frontend
 
-React (Vite) client for the [E-Commerce Platform](../README.md) backend. Handles product browsing, cart, checkout, order history, and JWT-based authentication against the Spring Boot API.
+The React storefront and admin console for [XOÀI](../README.md). The storefront handles product browsing, cart, checkout, order history, and JWT-based authentication against the Spring Boot API.
 
 This README covers the frontend only. For backend architecture, API details, and deployment, see the [root README](../README.md).
 
@@ -25,14 +25,11 @@ Routes are declared in `src/App.jsx`:
 | `/product/:id` | `ProductDetail` | Single product view |
 | `/cart` | `Cart` | Shopping cart |
 | `/checkout` | `Checkout` | Shipping + payment method selection |
-| `/mock-payment` | `MockPayment` | Simulated MoMo payment screen (backend runs with `payment.momo.mock-enabled=true`) |
-| `/payment-result` | `PaymentResult` | Post-payment result screen |
+| `/payment-result` | `PaymentResult` | VNPay Sandbox result screen |
 | `/orders` | `OrderList` | Logged-in user's order history |
 | `/login`, `/register` | `Login`, `Register` | Auth pages |
 
-`pages/admin/` also contains `ProductManagement.jsx`, `CategoryManagement.jsx`, and `OrderManagement.jsx`, and the header/nav (`components/layout/Header.jsx`, `components/Navbar.jsx`) link to `/admin` for `ADMIN` users. **No `/admin` route is currently registered in `App.jsx`**, so these admin pages are not reachable yet — they exist as components but aren't wired into the router. This is a known gap, not a hidden feature.
-
-`ProtectedRoute` (`src/components/ProtectedRoute.jsx`) is available for gating routes behind login and, optionally, the `ADMIN` role, but is not yet applied to any route in `App.jsx`.
+`/admin` and `/admin/login` open the admin sign-in page. `ProtectedRoute` requires the `ADMIN` role for the dashboard, product, category, order, user, and promotion routes. Spring Security also authorizes the underlying API calls.
 
 ## State Management
 
@@ -44,14 +41,14 @@ No external state library — global state is handled with React Context:
 
 ## API Layer
 
-`src/api/` wraps each backend resource group in its own module (`authApi`, `productApi`, `categoryApi`, `cartApi`, `checkoutApi`, `orderApi`, `paymentApi`, `mockPaymentApi`), all built on a shared `axiosClient`:
+`src/api/` wraps backend resources such as auth, catalog, checkout, orders, payments, and promotions through a shared `axiosClient`.
 
 - Base URL: `VITE_API_BASE_URL` env var, falling back to `http://localhost:8080/api/v1`.
 - `withCredentials: true` so the HttpOnly refresh-token cookie is sent automatically.
-- The JWT **access token is kept in memory only** (not `localStorage`), attached to every request via a request interceptor — this avoids exposing it to XSS-based token theft.
+- The access token is kept in memory and attached to requests by an interceptor when available.
 - A response interceptor catches `401`/`403`, calls `/auth/refresh` once, retries the original request with the new access token, and redirects to `/login` if the refresh itself fails. This mirrors the backend's refresh-token rotation model.
 
-`user` (id/email/role only — never the token) is cached in `localStorage` purely so the UI can restore a logged-in view before the silent refresh call resolves on page load.
+The client caches user metadata in `localStorage` and restores the logged-in view after a successful refresh on page load.
 
 ## Project Structure
 
@@ -77,7 +74,7 @@ frontend/
 ## Local Development
 
 ```bash
-npm install
+npm ci
 npm run dev       # starts Vite dev server (default http://localhost:5173)
 npm run build     # production build
 npm run preview   # preview the production build locally
@@ -92,7 +89,20 @@ npm run lint      # ESLint
 
 Create a `.env` file in `frontend/` to override it (e.g. pointing at the deployed Render backend URL for a production build).
 
-## Known Gaps
+## XOÀI shopping assistant
 
-- Admin pages (`pages/admin/*`) are implemented but not yet registered in the router (`App.jsx` has no `/admin` route), so the "Quản trị" links currently lead nowhere.
-- `ProtectedRoute` exists but isn't applied to any route yet — pages like `/cart`, `/checkout`, and `/orders` are not currently guarded client-side against an unauthenticated user (the backend still enforces auth on the API itself).
+The storefront widget is a work in progress and is disabled by default. Run the following from `frontend/` with the chat service listening on port 8100. [AI service documentation](../ai-service/README.md)
+
+```sh
+VITE_AI_CHAT_ENABLED=true npm run dev
+```
+
+The Vite development proxy forwards `/ai/chat` to `http://127.0.0.1:8100/ai/chat`. Set the process environment variable `AI_CHAT_PROXY_TARGET` to use another service origin. For a static deployment, build with `VITE_AI_CHAT_ENABLED=true npm run build` and configure the storefront reverse proxy to forward `POST /ai/chat` before its SPA fallback. The browser uses the same-origin endpoint. Session IDs and the most recent 20 completed exchanges are kept in tab session storage.
+
+Run the widget browser regression from this directory with a local Chromium executable. The test starts its own Vite server on port 5179 and mocks the chat and catalog responses.
+
+```bash
+CHROME_PATH=/usr/bin/microsoft-edge node --test tests/chat.browser.test.mjs
+```
+
+When FastAPI requires `AI_SERVICE_TOKEN`, supply it to the Vite process environment for local development. Vite injects it on the upstream request. The storefront widget sends only the chat request and its anonymous session ID. Set `AI_CORS_ORIGINS` on FastAPI to include the actual storefront origin, including the Vite port.
