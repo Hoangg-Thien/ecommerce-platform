@@ -2,6 +2,8 @@
 
 [Live demo](https://ecommerce-web-z14y.onrender.com/) · [Run locally](#local-development)
 
+The first API request may take longer after inactivity due to a Render cold start.
+
 | Storefront | Checkout | Admin orders |
 | --- | --- | --- |
 | [![Storefront catalog with category filters and sale prices](docs/screenshots/storefront.webp)](docs/screenshots/storefront.webp) | [![Checkout with an applied voucher and order totals](docs/screenshots/checkout.webp)](docs/screenshots/checkout.webp) | [![Admin order list with COD and VNPay Sandbox payment statuses](docs/screenshots/admin.webp)](docs/screenshots/admin.webp) |
@@ -56,6 +58,8 @@ Dockerfile           Multi-stage backend image
 docker-compose.yml   Local PostgreSQL service
 ```
 
+[Backend development guide](backend/README.md)
+
 ## API Documentation
 
 - [Swagger UI](http://localhost:8080/swagger-ui.html)
@@ -67,7 +71,7 @@ REST endpoints use the `/api/v1` prefix. Protected endpoints accept a JWT access
 
 ## Local Development
 
-Use JDK 21, Docker with Compose, and Node.js 20+. The backend commands use the bundled Maven Wrapper. The core store runs with COD and requires no gateway or AI credentials.
+Use JDK 21, Docker with Compose, and Node.js 20.19+. The backend commands use the bundled Maven Wrapper. The core store runs with COD and requires no gateway or AI credentials.
 
 1. From the repository root, copy the local environment template. Set `DB_PASSWORD` and `JWT_SECRET_KEY` in `.env`. Use a Base64-encoded key of at least 32 random bytes. Generate one privately with `openssl rand -base64 32`.
 
@@ -104,6 +108,8 @@ UPDATE users SET role = 'ADMIN' WHERE email = 'your-email@example.com';
 Sign in again with that account to load the new role. [Local admin sign-in](http://localhost:5173/admin/login)
 
 ## Testing
+
+The default Maven suite runs **435 backend tests**.
 
 ```bash
 # From the repository root, with Docker running

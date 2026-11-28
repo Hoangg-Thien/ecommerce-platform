@@ -1,0 +1,53 @@
+.store-chat {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: grid;
+  justify-items: end;
+  gap: .5rem;
+  font: 400 var(--text-body-md)/1.5 var(--font-body);
+  color: var(--color-on-surface);
+}
+
+.store-chat button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+.store-chat .store-chat-launcher {
+  gap: .5rem;
+  padding: .5rem 1rem;
+  border-radius: var(--radius-full);
+  background: var(--color-ink-deep);
+  color: var(--color-paper-bright);
+  font-weight: 600;
+}
+.store-chat-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(23rem, calc(100vw - 2rem));
+  height: min(28rem, calc(100dvh - 6rem - env(safe-area-inset-bottom)));
+  overflow: hidden;
+  background: var(--color-paper-bright);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.store-chat header, .store-chat form {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .5rem .75rem;
+}
+.store-chat header { justify-content: space-between; border-bottom: 1px solid var(--color-border-soft); }
+.store-chat h2 { font-size: var(--text-headline-lg); }
+.store-chat-log { overflow: auto; overscroll-behavior: contain; padding: 1rem; }
+.store-chat-log p { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: .75rem; }
+.store-chat-question { margin-left: 1.5rem; padding: .5rem .75rem; border-radius: var(--radius-default); background: var(--color-surface-container-low); }
+.store-chat-turn ul { list-style: none; margin-bottom: 1rem; }
+.store-chat-turn li { border-top: 1px solid var(--color-border-soft); padding: .5rem 0; display: grid; overflow-wrap: anywhere; }
+.store-chat-turn a { text-decoration: underline; }
+.store-chat-turn span { font-size: var(--text-body-sm); }
+.store-chat-error { color: var(--color-error); }
+.store-chat form { border-top: 1px solid var(--color-border-soft); }
+.store-chat input { flex: 1; min-width: 0; padding: .625rem; border: 1px solid var(--color-outline); border-radius: var(--radius-sm); font-size: 1rem; }
+.store-chat form button { color: var(--color-on-primary); background: var(--color-primary); border-radius: var(--radius-sm); }
+.store-chat button:disabled { opacity: .55; cursor: default; }
+.store-chat :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

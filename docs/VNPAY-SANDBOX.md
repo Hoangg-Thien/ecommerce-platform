@@ -15,7 +15,7 @@ Set the following in the root `.env` for local use or in the backend service env
 | `VNPAY_RETURN_URL` | Public HTTPS URL ending in `/api/v1/payments/vnpay/return`, with no query or fragment. |
 | `VNPAY_FRONTEND_ORIGIN` | Storefront origin for the browser redirect. Use HTTPS on hosted environments or HTTP on `localhost` or `127.0.0.1`. |
 
-Register the public HTTPS URL ending in `/api/v1/payments/vnpay/ipn` in the Sandbox merchant portal. Spring Boot does not consume `VNPAY_IPN_URL` from the environment templates. The merchant registration determines where VNPay sends callbacks.
+Spring Boot exposes a fixed IPN endpoint at `/api/v1/payments/vnpay/ipn`. Set the callback destination in the Sandbox merchant portal using that endpoint’s public HTTPS URL.
 
 ## Payment lifecycle
 
