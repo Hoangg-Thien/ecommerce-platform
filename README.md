@@ -58,6 +58,8 @@ Dockerfile           Multi-stage backend image
 docker-compose.yml   Local PostgreSQL service
 ```
 
+[Backend development guide](backend/README.md)
+
 ## API Documentation
 
 - [Swagger UI](http://localhost:8080/swagger-ui.html)

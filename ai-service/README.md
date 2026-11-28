@@ -1,13 +1,11 @@
-# Trợ lý sneaker XOÀI
+# XOÀI Sneaker Assistant
 
-Tính năng đang được phát triển (Work in Progress). Widget tư vấn mặc định tắt.
+The sneaker assistant is a work in progress. The React widget calls the same-origin `POST /ai/chat` endpoint. FastAPI uses Groq Cloud to interpret shopper messages and read-only tools to retrieve product data from Spring Boot. Spring Boot owns the catalog, stock, promotional prices, carts, orders, and payments.
 
-Widget React gọi `POST /ai/chat` cùng origin. FastAPI gọi Groq Cloud để phân tích lời khách và dùng các tool chỉ đọc để lấy sản phẩm từ Spring Boot. Spring Boot sở hữu catalog, tồn kho, giá khuyến mãi, giỏ hàng, đơn hàng và thanh toán.
+## Local Development
 
-## Chạy local
-
-1. Chạy Spring Boot và PostgreSQL theo [README của repo](../README.md). Kiểm tra `GET http://localhost:8080/api/v1/categories`.
-2. Từ thư mục gốc chạy các lệnh sau. Dùng Python 3.12 trở lên và nhập Groq key khi terminal hỏi.
+1. Start Spring Boot and PostgreSQL, then check `GET http://localhost:8080/api/v1/categories`. [Repository setup](../README.md)
+2. Use Python 3.12 or later. Run the following from the repository root and enter your Groq API key when prompted.
 
    ```bash
    cd ai-service
@@ -21,29 +19,29 @@ Widget React gọi `POST /ai/chat` cùng origin. FastAPI gọi Groq Cloud để 
      --no-proxy-headers --no-access-log
    ```
 
-3. Mở một terminal khác. Từ thư mục `frontend/`, chạy `npm ci` nếu chưa cài dependencies, rồi chạy `VITE_AI_CHAT_ENABLED=true npm run dev`. Mở URL Vite in ra và nhấn **Hỏi XOÀI**. Nếu Vite chọn cổng khác, thêm origin đó vào `AI_CORS_ORIGINS` của FastAPI.
+3. Open another terminal in `frontend/`. Run `npm ci` if dependencies are missing, then run `VITE_AI_CHAT_ENABLED=true npm run dev`. Open the URL printed by Vite and select **Hỏi XOÀI**. If Vite uses a different port, add its origin to FastAPI's `AI_CORS_ORIGINS`.
 
-Cấu hình đọc từ environment của process. [env.example](env.example) liệt kê các biến và giá trị mẫu. `GROQ_API_KEY` chỉ cần khi FastAPI bật chat. Hai cờ FastAPI và React đều mặc định tắt. Model cố định là `openai/gpt-oss-20b` trên Groq Cloud. [Model card của Groq](https://console.groq.com/docs/model/openai/gpt-oss-20b)
+The service reads its settings from the process environment. The FastAPI endpoint and React widget are both disabled by default. Enabling the FastAPI endpoint requires a `GROQ_API_KEY`. The service uses the fixed Groq Cloud model `openai/gpt-oss-20b`. [Environment template](env.example) · [Groq model card](https://console.groq.com/docs/model/openai/gpt-oss-20b)
 
-| Biến FastAPI | Mặc định | Vai trò |
+| FastAPI variable | Default | Purpose |
 | --- | --- | --- |
-| `AI_CHAT_ENABLED` | `false` | Bật endpoint chat |
-| `GROQ_API_KEY` | Trống | Key riêng của FastAPI |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Xác nhận đúng model khi khởi động |
-| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Host Groq đã xác định để chỉ gửi key đến Groq |
-| `XOAI_API_BASE_URL` | `http://localhost:8080` | Origin Spring Boot |
-| `AI_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Danh sách origin storefront, phân cách bằng dấu phẩy |
-| `AI_SERVICE_TOKEN` | Trống | Token gateway tùy chọn, tối thiểu 32 ký tự ASCII không có khoảng trắng |
-| `AI_CHAT_TIMEOUT_S` | `30` | Hạn toàn lượt, tối đa 55 giây |
-| `AI_CATALOG_TIMEOUT_S` | `4` | Timeout cho mỗi yêu cầu catalog |
-| `AI_SESSION_TTL_S` | `1800` | Thời gian giữ phiên từ lượt thành công gần nhất |
-| `AI_SESSION_CAPACITY` | `2000` | Số phiên tối đa trong worker |
-| `AI_CLIENT_RPM` | `12` | Số lượt tối đa mỗi IP trong 60 giây |
-| `AI_MAX_CONCURRENCY` | `3` | Số lượt xử lý đồng thời trong worker |
+| `AI_CHAT_ENABLED` | `false` | Enable the chat endpoint |
+| `GROQ_API_KEY` | Unset | Server-side Groq API key |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Expected model, validated at startup |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Fixed Groq endpoint that receives the API key |
+| `XOAI_API_BASE_URL` | `http://localhost:8080` | Spring Boot origin |
+| `AI_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated storefront origins |
+| `AI_SERVICE_TOKEN` | Unset | Optional gateway token of at least 32 ASCII characters without whitespace |
+| `AI_CHAT_TIMEOUT_S` | `30` | Per-turn timeout in seconds, capped at 55 |
+| `AI_CATALOG_TIMEOUT_S` | `4` | Timeout in seconds for each catalog request |
+| `AI_SESSION_TTL_S` | `1800` | Session lifetime in seconds from the last successful turn |
+| `AI_SESSION_CAPACITY` | `2000` | Maximum sessions per worker |
+| `AI_CLIENT_RPM` | `12` | Maximum turns per IP in a 60-second window |
+| `AI_MAX_CONCURRENCY` | `3` | Maximum concurrent turns per worker |
 
-## Hợp đồng HTTP
+## HTTP API
 
-`GET /health` trả trạng thái và cờ `chat_enabled`. `POST /ai/chat` nhận JSON có `message` từ 1 đến 1.000 ký tự và `session_id` tùy chọn. Lượt đầu bỏ qua `session_id`. Các lượt sau dùng giá trị trả từ máy chủ.
+`GET /health` returns the service status and the `chat_enabled` flag. `POST /ai/chat` accepts a JSON `message` of 1–1,000 characters and an optional `session_id`. Omit `session_id` on the first turn and send the value returned by the server on subsequent turns.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:8100/ai/chat \
@@ -51,51 +49,58 @@ curl -sS -X POST http://127.0.0.1:8100/ai/chat \
   -d '{"message":"Shop bán những loại giày nào?"}'
 ```
 
-Phản hồi gồm `session_id`, `reply` dạng văn bản, `products` gồm `id`, `name`, `price` (VND hoặc null), và `links` gồm `label`, `path`. Widget tạo link sản phẩm `/product/:id` theo route React. Giá và ID sản phẩm lấy từ dữ liệu Spring Boot.
+The response includes `session_id`, a text `reply`, `products` with `id`, `name`, and `price` (VND or `null`), and `links` with `label` and `path`. The widget builds product links using the React route `/product/:id`. Spring Boot supplies product IDs and prices.
 
-| Mã | Xử lý |
+| Status | What to check |
 | --- | --- |
-| `401`, `403` | Kiểm tra token tại gateway và origin của storefront |
-| `409` | Một lượt khác của cùng phiên đang chạy |
-| `410` | Phiên hết hạn hoặc đã bị giải phóng. Bắt đầu lại bằng request thiếu `session_id` |
-| `413`, `415`, `422` | Kiểm tra kích thước body, Content-Type và cấu trúc JSON |
-| `429` | Quá giới hạn của client, worker hoặc Groq. Chờ theo `Retry-After` |
-| `502` | Kiểm tra `detail.code` để phân biệt `catalog_unavailable` và `provider_unavailable` |
-| `503` | Kiểm tra `AI_CHAT_ENABLED` |
-| `504` | Kiểm tra latency của Spring Boot và Groq |
+| `401`, `403` | Check the gateway token and storefront origin |
+| `409` | Wait for the active turn in the same session to finish |
+| `410` | The session expired or was evicted. Start a new one by omitting `session_id`. |
+| `413`, `415`, `422` | Check body size, `Content-Type`, and JSON structure |
+| `429` | A client, worker, or Groq limit was reached. Wait for the interval in `Retry-After`. |
+| `502` | Check `detail.code` for `catalog_unavailable` or `provider_unavailable` |
+| `503` | Check `AI_CHAT_ENABLED` |
+| `504` | Check Spring Boot and Groq response times |
 
-## Catalog và ngữ cảnh
+## Catalog and Conversation Context
 
-| Tool | Hợp đồng Spring Boot |
+| Tool | Spring Boot endpoint |
 | --- | --- |
 | `list_categories` | `GET /api/v1/categories` |
 | `search_products` | `GET /api/v1/products?page=&size=&categoryId=` |
 | `find_products_by_name` | `GET /api/v1/products?page=&size=&q=` |
 | `get_product_detail` | `GET /api/v1/products/{id}` |
 
-Tìm sản phẩm theo danh mục, bằng chứng hãng trong tên, ngân sách và tồn kho của đúng biến thể. Giá so sánh là `salePrice` do Spring tính, dùng `price` khi trường giá giảm không có giá trị. Khuyến mãi sản phẩm dựa trên chênh lệch giữa hai giá. Tìm kiếm đọc tối đa 10 trang, mỗi trang 50 mục. Khi bị giới hạn, phản hồi tránh kết luận rằng toàn bộ catalog không có kết quả.
+Search uses category, brand evidence in product names, budget, and stock for the matching variant. It compares the Spring Boot `salePrice`, falling back to `price` when needed, and identifies promotions from the difference between those values. Search reads up to 10 pages of 50 items. If it reaches the limit, the response avoids making catalog-wide availability claims.
 
-Spring hiện cung cấp danh mục và biến thể, nhưng chưa có trường hãng hoặc trạng thái hiển thị riêng trong DTO. Hãng chỉ được xác minh khi tên catalog có tiền tố hãng rõ ràng, vì vậy các mẫu thiếu hãng có thể bị bỏ qua. Widget dùng giá và tồn kho vừa đọc từ API, còn checkout tính lại khi khách thật sự đặt. Các API quản trị khuyến mãi là API riêng. Hướng dẫn voucher, hủy, đổi size và hỗ trợ dựa trên đường dẫn storefront. Điều khoản chi tiết và mã giảm giá cần nguồn chính thức của shop.
+Spring Boot exposes categories and variants. Brand and visibility have no dedicated fields in the catalog response, so the assistant verifies a brand only from an explicit prefix in the product name. This can exclude items with no brand prefix. The widget uses the latest prices and stock returned by the API, and checkout recalculates pricing when the shopper places an order. Promotion administration uses its own endpoints. The assistant points shoppers to storefront routes for vouchers, cancellations, size exchanges, and support. Detailed terms and discount codes require an official store source.
 
-FastAPI giữ trạng thái theo mã phiên ngẫu nhiên. Trạng thái gồm ý định, điều kiện tìm, ID và tên mẫu đang trao đổi, tối đa bốn mẫu vừa hiển thị và yêu cầu mua đang chờ. Mỗi lượt gửi trạng thái rút gọn cùng tin nhắn hiện tại cho Groq. Lượt đính chính cập nhật điều kiện hoặc mẫu tham chiếu và khôi phục ý định đang dang dở. Lượt hỏi tồn kho hoặc mua tiếp luôn đọc lại chi tiết mẫu theo ID. Mỗi phiên xử lý tuần tự, và lỗi timeout/provider/catalog giữ trạng thái của lượt thành công trước đó.
+FastAPI stores conversation state under a randomly generated session ID. This includes intent, filters, the referenced product ID and name, up to four recently shown products, and any pending purchase request. Each turn sends a compact state summary and the current message to Groq. Corrections update the filters or product reference and resume the pending intent. Stock and purchase follow-ups fetch current product details by ID. Turns run sequentially within each session. A timeout, provider error, or catalog error preserves the state from the previous successful turn.
 
-## Groq, quota và triển khai
+## Groq Limits and Deployment
 
-- Một completion tối đa mỗi lượt với tên tool phân tích cố định, reasoning thấp và tối đa 650 completion tokens. Python kiểm tra schema và tự điều phối catalog. Các đường đọc catalog dùng ID hoặc truy vấn hợp lệ và tạo phản hồi từ dữ liệu đã kiểm tra. [Groq Chat Completions](https://console.groq.com/docs/api-reference) · [Local tool calling](https://console.groq.com/docs/tool-use/local-tool-calling)
-- Worker đặt ngân sách trượt 25 request và 7.800 token mỗi phút, 900 request và 190.000 token mỗi ngày. Bộ đếm dùng số token dự toán khi gửi và đối chiếu usage khi có. Sau 429 worker chờ theo header của Groq. [Groq rate limits](https://console.groq.com/docs/rate-limits)
-- Chạy một worker FastAPI để phiên, giới hạn IP và ngân sách provider dùng chung trong một process. Nếu cần nhiều worker hoặc instance, đưa các giới hạn và session store vào dịch vụ dùng chung. Khởi động lại hiện sẽ hết phiên.
-- Khi build frontend cho môi trường có chat, dùng `VITE_AI_CHAT_ENABLED=true`. Tại reverse proxy, route chính xác `POST /ai/chat` đến FastAPI trước SPA fallback, đặt origin storefront trong `AI_CORS_ORIGINS`, giữ FastAPI trên mạng nội bộ và cấu hình timeout gateway đủ cho một lượt.
-- Nếu dùng `AI_SERVICE_TOKEN`, reverse proxy ghi đè header `X-Service-Token` bằng giá trị từ secret store. Proxy Vite làm tương tự nếu process của Vite được cấp token. Browser chỉ gửi JSON qua route cùng origin.
-- Mặc định local dùng `--no-proxy-headers`. Để rate limit theo IP qua reverse proxy, proxy ghi đè `X-Forwarded-For` và FastAPI chỉ tin địa chỉ hoặc CIDR proxy đã biết bằng `--proxy-headers --forwarded-allow-ips=<proxy>`. Giữ access log của route ở chế độ bỏ request body, query nhạy cảm và header bí mật.
+- Each turn uses at most one completion with a fixed analysis tool name, low reasoning effort, and up to 650 completion tokens. Python validates the schema, selects catalog calls, and builds responses from validated results. [Groq Chat Completions](https://console.groq.com/docs/api-reference) · [Local tool calling](https://console.groq.com/docs/tool-use/local-tool-calling)
+- Each worker enforces rolling limits of 25 requests and 7,800 tokens per minute and 900 requests and 190,000 tokens per day. It reserves estimated tokens at request time and adjusts the count when actual usage is available. On a `429`, it backs off according to Groq's response headers. [Groq rate limits](https://console.groq.com/docs/rate-limits)
+- Run one FastAPI worker to keep sessions, IP limits, and provider budgets in one process. Use shared storage and counters for multiple workers or instances. Restarting the worker clears its sessions.
+- Build the frontend with `VITE_AI_CHAT_ENABLED=true` where chat is enabled. Configure the reverse proxy to forward exactly `POST /ai/chat` to FastAPI before the SPA fallback. Set the storefront origin in `AI_CORS_ORIGINS`, keep FastAPI on an internal network, and allow enough gateway timeout for a full turn.
+- When using `AI_SERVICE_TOKEN`, have the reverse proxy overwrite `X-Service-Token` with the value from the secret store. The Vite proxy also injects this header when its process has the token. The browser sends JSON to the same-origin endpoint.
+- Local startup uses `--no-proxy-headers`. To apply per-IP rate limits behind a reverse proxy, have it overwrite `X-Forwarded-For` and use `--proxy-headers --forwarded-allow-ips=<proxy>` to trust only the known proxy address or CIDR. Exclude request bodies, sensitive query parameters, and secret headers from access logs.
 
-## Kiểm thử
+## Testing
 
 ```bash
-# Trong ai-service/ với test dependencies đã cài
+# From ai-service/ with test dependencies installed
 python -m pytest -q
 
-# Trong frontend/ với Chromium và node_modules đã cài
+# From frontend/ with Chromium and node_modules installed
 CHROME_PATH=/usr/bin/microsoft-edge node --test tests/chat.browser.test.mjs
 ```
 
-Các bài kiểm thử dùng LLM giả, HTTP mock và fixture catalog. Để thử Groq thủ công sau khi tự nhập key, trên cùng phiên chat gửi lần lượt “Mình chơi bóng chuyền”, “Sky Elite FF MT3 có những size nào?”, “Không có size 50 à?” và “Vậy đặt giúp mình size 41”. Kiểm tra các lượt chi tiết và mua đều dẫn đến cùng ID mẫu, và lời hướng dẫn phù hợp tồn kho size 41 tại thời điểm thử.
+The tests use a fake LLM, HTTP mocks, and catalog fixtures. To try Groq manually after setting your API key, send these messages in one session.
+
+1. “Mình chơi bóng chuyền”
+2. “Sky Elite FF MT3 có những size nào?”
+3. “Không có size 50 à?”
+4. “Vậy đặt giúp mình size 41”
+
+Check that the product-detail and purchase turns use the same product ID and that the guidance for size 41 matches current stock.
