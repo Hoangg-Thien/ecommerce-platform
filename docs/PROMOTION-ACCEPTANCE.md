@@ -64,4 +64,4 @@ Concurrency, timeout and migration cases are deterministic backend tests, not si
 - README retains its original structure, with a Promotion V1 section and targeted corrections to stale transaction/schema descriptions.
 - The specification file remains untracked and is excluded from the Phase 9 commit.
 
-Reproduction commands and API/demo examples are in the README's Promotion V1 section. Chrome suites require a free port 5179; run them sequentially. Start Docker first; set `CHROME_PATH` if Chrome is not at the default Windows location.
+For current checkout behavior and browser test commands, see [Checkout and Promotions](CHECKOUT-AND-PROMOTIONS.md). The results above record the checkout and payment implementation as it stood on the verification date.
