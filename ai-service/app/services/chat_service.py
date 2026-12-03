@@ -28,8 +28,11 @@ from app.services.grounding import (
     product_reply,
     respond,
 )
-from app.services.intent import explicit_constraints, resolve
+from app.services.intent import explicit_constraints, mentions, normalize_turn, resolve
 from app.tools.catalog import catalog_tools
+
+# A sport switch keeps the shopper's shoe size unless they explicitly ask to start over.
+RESET_PHRASES = ("bo qua", "bat dau lai", "lam lai", "tim lai tu dau", "xoa het", "bo het")
 
 
 class ChatService:
@@ -39,34 +42,56 @@ class ChatService:
         self.timeout_s = timeout_s
 
     async def reply(self, message: str, previous: Conversation) -> tuple[ChatReply, Conversation]:
-        plan = explicit_constraints(message, await resolve(self.llm, message, previous, self.timeout_s))
+        plan = await resolve(self.llm, message, previous, self.timeout_s)
+        plan = normalize_turn(message, plan, previous)
         if plan.intent == "continue" and plan.filters.model_fields_set:
             plan = plan.model_copy(update={"intent": "search"})
-        switched_sport = (plan.intent in {"search", "promotions"} and previous.filters.category
-                          and plan.filters.category
-                          and sport(plan.filters.category) != sport(previous.filters.category)
-                          and plan.scope != "correct")
-        state = Conversation() if plan.scope == "new" or switched_sport else previous
+        plan = explicit_constraints(message, plan)
+        if plan.target.query and not product_name_matches(message, plan.target.query):
+            # A name the shopper did not write is never trusted; fall back to the product in focus.
+            plan = plan.model_copy(update={"target": plan.target.model_copy(update={"query": None})})
+        sport_changed = bool(plan.intent in {"search", "promotions"} and previous.filters.category
+                             and plan.filters.category
+                             and sport(plan.filters.category) != sport(previous.filters.category))
+        switched_sport = sport_changed and plan.scope != "correct"
+        state = previous
+        if plan.scope == "new" or switched_sport:
+            keep_size = (sport_changed and previous.filters.size and "size" not in plan.filters.model_fields_set
+                         and not mentions(message, RESET_PHRASES))
+            state = Conversation(filters=SearchFilters(size=previous.filters.size) if keep_size else SearchFilters())
         context = RequestContext(request_id=uuid4().hex)
         if plan.intent == "continue":
-            intent = state.pending_intent or state.pending_action or state.intent or "detail"
-            if (plan.target.query or plan.target.position) and intent not in PRODUCT_INTENTS:
+            targeted = plan.target.query or plan.target.position
+            intent = (state.pending_intent or state.pending_action or state.intent
+                      or ("search" if plan.size else "detail"))
+            if targeted and intent not in PRODUCT_INTENTS:
                 intent = "detail"
-            if plan.size and (state.active or plan.target.query or plan.target.position) and intent not in ACTIONS:
+            if plan.size and (state.active or targeted) and intent not in ACTIONS:
                 intent = "sizes"
+            elif plan.size and not state.active and not targeted and intent not in PRODUCT_INTENTS:
+                intent = "search"
             plan = plan.model_copy(update={"intent": intent})
 
         if plan.intent in PRODUCT_INTENTS:
             return await self._product_reply(plan, state, message, context)
+        if plan.intent == "more":
+            return await self._more_reply(state, context)
         if plan.intent in {"search", "promotions"}:
-            filters = SearchFilters.model_validate({
-                **state.filters.model_dump(), **plan.filters.model_dump(exclude_unset=True),
-            })
+            updates = plan.filters.model_dump(exclude_unset=True)
+            if plan.size and "size" not in updates:
+                updates["size"] = plan.size
+            # A new price condition replaces the previous one instead of stacking with it.
+            for kind, other in (("max_price", "target_price"), ("target_price", "max_price")):
+                if updates.get(kind) is not None and other not in updates:
+                    updates[other] = None
+            filters = SearchFilters.model_validate({**state.filters.model_dump(), **updates})
             if plan.intent == "promotions":
                 filters = filters.model_copy(update={"on_sale": True})
             result = await self.tools.get("search_products")(filters.model_dump(), context)
+            # When nothing fits the budget, the nearest product is offered on its own so "đôi đó" can refer to it.
+            shown = tuple(map(ProductRef.from_product, result.products or ([result.nearest] if result.nearest else [])))
             return browse_reply(result, filters, promotions=plan.intent == "promotions"), Conversation(
-                intent=plan.intent, filters=filters, shown=tuple(map(ProductRef.from_product, result.products)),
+                intent=plan.intent, filters=filters, shown=shown, seen=tuple(ref.id for ref in shown),
             )
         if plan.intent == "compare":
             recent = await self._refresh_recent(state, context)
@@ -77,10 +102,24 @@ class ChatService:
             categories = await self.tools.get("list_categories")({}, context)
             reply = ("Danh mục hiện có tại XOÀI gồm " + ", ".join(c.name for c in categories) + ". Bạn chơi môn nào?"
                      if categories else "Catalog XOÀI chưa có danh mục hiển thị.")
-            return respond(reply), Conversation(intent="categories")
-        if plan.intent == "chat" and state.intent in SHOPPING_INTENTS:
-            return general_reply(plan), state
-        return general_reply(plan), Conversation(intent=plan.intent)
+            return respond(reply), self._side_question(state, "categories")
+        return general_reply(plan, state), self._side_question(state, plan.intent)
+
+    @staticmethod
+    def _side_question(state: Conversation, intent) -> Conversation:
+        """Questions outside the shopping flow keep sport, size, budget and the product in focus."""
+        return state if state.intent in SHOPPING_INTENTS else replace(state, intent=intent)
+
+    async def _more_reply(self, state: Conversation, context: RequestContext) -> tuple[ChatReply, Conversation]:
+        exclude = {*state.seen, *(ref.id for ref in state.shown), *([state.active.id] if state.active else [])}
+        args = {**state.filters.model_dump(), "exclude_ids": tuple(sorted(exclude))}
+        result = await self.tools.get("search_products")(args, context)
+        reply = browse_reply(result, state.filters, promotions=bool(state.filters.on_sale), more=True)
+        updated = replace(state, intent="more", pending_action=None, pending_intent=None,
+                          seen=tuple(sorted(exclude | {p.id for p in result.products})))
+        if result.products:
+            updated = replace(updated, active=None, shown=tuple(map(ProductRef.from_product, result.products)))
+        return reply, updated
 
     async def _refresh_recent(self, state: Conversation, context: RequestContext) -> list[Product]:
         products = []
@@ -100,7 +139,9 @@ class ChatService:
                 size = state.detail_size
             if not size and action and not plan.target.query and not plan.target.position:
                 size = state.detail_size or state.filters.size
-        state = replace(state, intent=plan.intent, detail_size=size, pending_action=action, pending_intent=plan.intent)
+        filters = state.filters.model_copy(update={"size": plan.size}) if plan.size else state.filters
+        state = replace(state, intent=plan.intent, detail_size=size, pending_action=action, pending_intent=plan.intent,
+                        filters=filters)
         ref, choices, complete = await self._target(plan, state, message, context)
         if choices:
             return respond("Mình tìm được vài mẫu có tên gần nhau. Bạn muốn xem mẫu nào?", choices), replace(
