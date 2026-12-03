@@ -85,7 +85,8 @@ public class PricingCalculator {
     private static BigDecimal money(BigDecimal value) { return value.setScale(0, RoundingMode.HALF_UP); }
     private static BigDecimal discount(BigDecimal base, BigDecimal percent, BigDecimal maximum) {
         BigDecimal amount = money(base.multiply(percent).movePointLeft(2));
-        return (maximum == null ? amount : amount.min(money(maximum))).min(base);
+        // A cap is a ceiling: round it down so whole-VND rounding never exceeds a fractional maximum.
+        return (maximum == null ? amount : amount.min(maximum.setScale(0, RoundingMode.DOWN))).min(base);
     }
     private static void nonNegative(BigDecimal value) {
         if (value == null || value.signum() < 0) throw new IllegalArgumentException("Money must be non-negative");
