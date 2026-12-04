@@ -3,7 +3,7 @@
 ## Pricing and confirmation
 
 1. `POST /api/v1/checkout/preview` calculates a quote for selected `cartItemIds`. If the list is empty or omitted, it quotes the whole cart. Preview checks stock and voucher eligibility without reserving stock, price, or quota.
-2. The highest applicable product discount is rounded per unit in whole VND. The best automatic order discount competes with one voucher, and the voucher wins ties. A voucher that loses consumes no quota. Programs apply from their start time up to, but excluding, their end time.
+2. The highest applicable product discount is rounded per unit in whole VND. The best automatic order discount competes with one voucher, and the voucher wins ties. A voucher that loses consumes no quota. Percentage discounts round half up to whole VND. A maximum discount is a ceiling, so a fractional maximum rounds down. Programs apply from their start time up to, but excluding, their end time.
 3. The backend adds its flat shipping fee after discounts. Set `SHIPPING_FLAT_FEE` to override the default of 30,000 VND. Checkout calculates the fee from server configuration.
 4. `POST /api/v1/checkout` requires an `Idempotency-Key` header and a numeric `expectedTotal`. The server recalculates the quote. A changed total produces HTTP `409 PRICE_CHANGED` with the updated breakdown and rolls back checkout. If the breakdown changes while the total stays the same, checkout stores the pricing actually applied.
 

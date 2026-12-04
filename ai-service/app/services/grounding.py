@@ -4,13 +4,16 @@ from collections.abc import Iterable
 from app.clients.xoai_api import Product
 from app.schemas.chat import ChatReply, ProductCard, ShopLink
 from app.services.catalog_search import (
+    KNOWN_BRANDS,
     SearchFilters,
     SearchResult,
     normalized,
+    price_band,
     size_key,
+    sport,
     stock_for,
 )
-from app.services.conversation import Intent, Turn
+from app.services.conversation import Conversation, Intent, Turn
 
 UNVERIFIED_CLAIMS = re.compile(
     r"\b(?:con hang|het hang|dang giam gia|ma voucher|ma otp|otp|mat khau|so the|"
@@ -18,8 +21,35 @@ UNVERIFIED_CLAIMS = re.compile(
 )
 
 
+SPORT_LABELS = {"bong da": "bóng đá", "bong chuyen": "bóng chuyền", "cau long": "cầu lông",
+                "bong ro": "bóng rổ", "chay bo": "chạy bộ"}
+
+
 def money(value: float) -> str:
     return f"{value:,.2f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,")) + " ₫"
+
+
+def sport_label(category: str) -> str:
+    return SPORT_LABELS.get(sport(category), category)
+
+
+def described(filters: SearchFilters) -> str:
+    """"mẫu bóng đá size 41": the shopper's own conditions, repeated back in replies."""
+    parts = ["mẫu"]
+    if filters.category:
+        parts.append(sport_label(filters.category))
+    if filters.size:
+        parts.append(f"size {filters.size}")
+    return " ".join(parts)
+
+
+def budget_phrase(filters: SearchFilters) -> str:
+    if filters.target_price is not None:
+        low, high = price_band(filters.target_price)
+        return f"trong tầm {money(filters.target_price)} (khoảng {money(low)} – {money(high)})"
+    if filters.max_price is not None:
+        return f"dưới {money(filters.max_price)}"
+    return ""
 
 
 def respond(reply: str, products: Iterable[Product] = (), links: Iterable[ShopLink] = ()) -> ChatReply:
@@ -30,10 +60,26 @@ def respond(reply: str, products: Iterable[Product] = (), links: Iterable[ShopLi
     )
 
 
-def browse_reply(result: SearchResult, filters: SearchFilters, *, promotions: bool = False) -> ChatReply:
+def browse_reply(result: SearchResult, filters: SearchFilters, *, promotions: bool = False,
+                 more: bool = False) -> ChatReply:
     if not result.products:
+        if result.reason == "exhausted":
+            if not result.complete:
+                return respond("Mình chưa quét hết danh mục và chưa thấy thêm mẫu khác khớp điều kiện. "
+                               "Bạn muốn thu hẹp theo môn hoặc tên mẫu không?")
+            return respond("Mình đã gợi ý hết các mẫu phù hợp với điều kiện hiện tại trong catalog XOÀI. "
+                           "Bạn muốn nới size, hãng hay ngân sách để mình tìm tiếp không?")
         if not result.complete:
             return respond("Mình chưa quét hết danh mục và chưa thấy mẫu khớp. Bạn muốn thu hẹp theo môn hoặc tên mẫu không?")
+        nearest = result.nearest
+        if result.reason == "price_range" and nearest is not None:
+            return respond(f"Mình chưa thấy {described(filters)} còn hàng {budget_phrase(filters)}. "
+                           f"Mẫu có giá gần mức bạn muốn nhất là {nearest.name} ({money(nearest.price)}). "
+                           "Bạn muốn xem mẫu này hay nới tầm giá?", [nearest])
+        if result.reason == "budget" and nearest is not None:
+            return respond(f"Các {described(filters)} còn hàng đều vượt mức ngân sách {money(filters.max_price)}. "
+                           f"Mẫu rẻ nhất hiện có là {nearest.name} ({money(nearest.price)}). "
+                           "Bạn muốn nâng ngân sách hay đổi điều kiện khác?", [nearest])
         explanations = {
             "category": "Mình chưa xác định được danh mục này trong catalog XOÀI.",
             "no_match": "Mình chưa tìm thấy mẫu đáp ứng các điều kiện bạn đưa ra.",
@@ -47,6 +93,25 @@ def browse_reply(result: SearchResult, filters: SearchFilters, *, promotions: bo
         }
         return respond(f"{explanations[result.reason]} Bạn muốn đổi điều kiện nào để tìm tiếp?")
     best = result.products[0]
+    budget = budget_phrase(filters)
+    if budget:
+        # The shopper's price condition is the headline; the cheapest item is not.
+        if more:
+            lead = f"Đây là thêm vài {described(filters)} khác {budget}."
+        elif promotions:
+            lead = f"Có các mẫu đang giảm giá {budget} theo catalog XOÀI."
+        else:
+            lead = f"{budget[0].upper()}{budget[1:]}, mình tìm được các {described(filters)} còn hàng sau."
+            if filters.target_price is not None:
+                lead += " Mẫu đầu tiên có giá sát mức bạn muốn nhất."
+        if not filters.size and not promotions:
+            lead += " Bạn thường mang size nào để mình kiểm tra kỹ hơn?"
+        return respond(lead, result.products)
+    if more:
+        lead = "Đây là thêm vài mẫu khác phù hợp với điều kiện của bạn."
+        if best.price is not None and result.complete:
+            lead += f" Trong nhóm này, {best.name} có giá thấp nhất ({money(best.price)})."
+        return respond(lead, result.products)
     if promotions:
         lead = "Có các mẫu đang giảm giá theo catalog XOÀI."
     elif filters.size:
@@ -65,14 +130,16 @@ def product_reply(product: Product, intent: Intent, size: str | None) -> ChatRep
     price = f"Giá hiện tại của {name} là {money(product.price)}." if product.price is not None else (
         f"Mình chưa xác minh được giá hiện tại của {name}."
     )
+    in_stock = list(dict.fromkeys(v.size for v in product.variants or () if v.stock))
+    alternatives = f" Mẫu này hiện còn size {', '.join(in_stock)}." if in_stock else ""
     if size:
         variants = [v for v in product.variants or () if size_key(v.size) == size_key(size)]
         if product.variants is None or (variants and stock_for(product, size) is None):
             availability = f"Mình chưa xác minh được tồn kho size {size} của {name}."
         elif not variants:
-            availability = f"{name} không có size {size} trong catalog."
+            availability = f"{name} không có size {size} trong catalog.{alternatives}"
         elif stock_for(product, size) == 0:
-            availability = f"{name} có size {size} nhưng hiện đã hết ở size này."
+            availability = f"{name} có size {size} nhưng hiện đã hết ở size này.{alternatives}"
         else:
             availability = f"{name} còn size {size}."
     elif product.variants is None or stock_for(product) is None:
@@ -84,8 +151,9 @@ def product_reply(product: Product, intent: Intent, size: str | None) -> ChatRep
         )
 
     if intent in {"buy", "add_cart"}:
-        intro = ("Bạn có thể tự đặt mẫu này từ trang sản phẩm. " if intent == "buy"
-                 else "Bạn có thể thêm mẫu này từ trang sản phẩm. ")
+        intro = ("Mình chưa đặt hàng thay bạn được, nhưng bạn có thể tự đặt mẫu này từ trang sản phẩm. "
+                 if intent == "buy" else
+                 "Mình chưa thêm vào giỏ thay bạn được, nhưng bạn có thể thêm mẫu này từ trang sản phẩm. ")
         if size and (stock_for(product, size) or 0) > 0:
             next_step = f"Mở mẫu bên dưới, chọn size {size} rồi bấm thêm vào giỏ nhé."
         elif size:
@@ -119,7 +187,18 @@ def compare_reply(products: list[Product], plan: Turn, filters: SearchFilters) -
     return respond(lead, products)
 
 
-def general_reply(plan: Turn) -> ChatReply:
+def advice_question(filters: SearchFilters) -> str:
+    """Ask for the next missing preference instead of repeating what the shopper already said."""
+    if not filters.category:
+        return "Bạn muốn chọn giày để chơi môn nào hay để đi hằng ngày?"
+    if not filters.size:
+        return f"Với giày {sport_label(filters.category)}, bạn thường mang size nào để mình lọc mẫu còn hàng?"
+    if not filters.max_price and not filters.target_price:
+        return f"Bạn đang mang size {filters.size}. Ngân sách của bạn khoảng bao nhiêu để mình gợi ý sát hơn?"
+    return "Mình đã có môn, size và ngân sách của bạn. Bạn muốn mình tìm mẫu phù hợp ngay không?"
+
+
+def general_reply(plan: Turn, state: Conversation | None = None) -> ChatReply:
     orders = ShopLink(label="Đơn hàng của tôi", path="/orders")
     if plan.intent == "payment":
         return respond("Bạn mở giỏ hàng, kiểm tra mẫu và size rồi vào trang thanh toán để chọn COD hoặc VNPay.",
@@ -148,9 +227,10 @@ def general_reply(plan: Turn) -> ChatReply:
         words = normalized(reply)
         # Product and transaction facts must come from the catalog or verified storefront routes.
         if (reply and not UNVERIFIED_CLAIMS.search(words)
+                and not any(f" {brand} " in f" {words} " for brand in KNOWN_BRANDS)
                 and not re.search(r"\d|[<>\[\]₫]|https?://|www\.", reply)):
             return respond(reply)
         if plan.intent == "chat":
             return respond("Chào bạn! Mình có thể giúp bạn chọn giày theo môn chơi hoặc kiểm tra một mẫu bạn đang xem.")
-        return respond("Bạn muốn chọn giày để chơi môn nào hay để đi hằng ngày?")
+        return respond(advice_question(state.filters if state else SearchFilters()))
     return respond("Mình có thể tư vấn sneaker, kiểm tra mẫu, size và giá tại XOÀI. Bạn đang cần hỗ trợ phần nào?")

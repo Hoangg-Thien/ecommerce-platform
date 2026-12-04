@@ -75,7 +75,19 @@ Search uses category, brand evidence in product names, budget, and stock for the
 
 Spring Boot exposes categories and variants. Brand and visibility have no dedicated fields in the catalog response, so the assistant verifies a brand only from an explicit prefix in the product name. This can exclude items with no brand prefix. The widget uses the latest prices and stock returned by the API, and checkout recalculates pricing when the shopper places an order. Promotion administration uses its own endpoints. The assistant points shoppers to storefront routes for vouchers, cancellations, size exchanges, and support. Detailed terms and discount codes require an official store source.
 
-FastAPI stores conversation state under a randomly generated session ID. This includes intent, filters, the referenced product ID and name, up to four recently shown products, and any pending purchase request. Each turn sends a compact state summary and the current message to Groq. Corrections update the filters or product reference and resume the pending intent. Stock and purchase follow-ups fetch current product details by ID. Turns run sequentially within each session. A timeout, provider error, or catalog error preserves the state from the previous successful turn.
+FastAPI stores conversation state under a randomly generated session ID. This includes intent, filters, the referenced product ID and name, up to four recently shown products, and any pending purchase request. Each turn sends a compact state summary and the current message to Groq. Corrections update the filters or product reference and resume the pending intent. Stock and purchase follow-ups fetch current product details by ID. Turns run sequentially within each session.
+
+After Groq classifies a turn, Python applies deterministic follow-up rules (`normalize_turn` in `app/services/intent.py`):
+
+- A message that only adds a size, such as "size 41" or "có size 50 không?", refines the current search. If a product is in focus, it checks that product's sizes instead.
+- Requests such as "còn mẫu nào không?" or "xem thêm" show products not suggested yet for the same filters. When none are left, the reply says so.
+- References such as "đôi đó" or "mẫu này" resolve to the product in focus.
+- The assistant ignores any product name that Groq returns if the shopper did not type it.
+- Side questions about payment, policy, or categories keep the shopping context.
+- Price conditions have two kinds. Wording such as "dưới", "tối đa", "không quá", or "ngân sách" sets an upper bound (`max_price`). Results are sorted by price, lowest first. Wording such as "giá", "khoảng", "tầm", "quanh", or "mức", or an amount with a money unit and no keyword ("1500k"), sets a target price (`target_price`). Results then fall within ±20% of that amount (`TARGET_BAND` in `app/services/catalog_search.py`) and are sorted by distance from it. Ties go to the lower price, then the lower ID. An upper bound phrase after the amount, such as "1tr5 đổ lại", makes it an upper bound. Amounts can be written as 1tr5, 1.5tr, 1,5 triệu, 1 triệu 5, 1 triệu rưỡi, 1500k, or 1.500.000đ/đồng/vnd/₫. A new price replaces the previous one. "Bỏ ngân sách" or "không giới hạn" clears it. Sport and size stay unchanged.
+- When a price condition applies, the reply repeats it ("Trong tầm 1.500.000 ₫…", "Dưới 1.500.000 ₫…") instead of highlighting the cheapest item. If nothing matches, the reply says so and offers only the closest product, labelled as such.
+- Changing the sport keeps the known size. Wording such as "bỏ qua" or "bắt đầu lại" clears everything.
+- The assistant cannot place orders or add items to the cart. Purchase replies state this and point shoppers to the product page. A timeout, provider error, or catalog error preserves the state from the previous successful turn.
 
 ## Groq Limits and Deployment
 

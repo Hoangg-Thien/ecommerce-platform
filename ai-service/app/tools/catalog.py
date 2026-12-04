@@ -25,18 +25,23 @@ class NameArgs(EmptyArgs):
     query: SearchText
 
 
+class SearchArgs(SearchFilters):
+    exclude_ids: tuple[Id, ...] = ()
+
+
 class CatalogTool[InT: BaseModel, OutT](Tool[InT, OutT]):
     def __init__(self, catalog: XoaiCatalog):
         self.catalog = catalog
 
 
-class SearchProducts(CatalogTool[SearchFilters, SearchResult]):
+class SearchProducts(CatalogTool[SearchArgs, SearchResult]):
     name = "search_products"
-    description = "Tìm sản phẩm đang bán theo điều kiện đã xác nhận."
-    Input = SearchFilters
+    description = "Tìm sản phẩm đang bán theo điều kiện đã xác nhận, bỏ qua các mã đã gợi ý."
+    Input = SearchArgs
 
-    async def run(self, args: SearchFilters, context: RequestContext) -> SearchResult:
-        return await search(self.catalog, args)
+    async def run(self, args: SearchArgs, context: RequestContext) -> SearchResult:
+        filters = SearchFilters.model_validate(args.model_dump(exclude={"exclude_ids"}))
+        return await search(self.catalog, filters, frozenset(args.exclude_ids))
 
 
 class FindProductsByName(CatalogTool[NameArgs, tuple[list[Product], bool]]):

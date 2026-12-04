@@ -9,12 +9,12 @@ from app.services.catalog_search import SearchFilters, SearchText, Size
 Intent = Literal[
     "chat", "advice", "categories", "search", "detail", "sizes", "price", "compare",
     "promotions", "policy", "buy", "add_cart", "payment", "cancel", "exchange",
-    "order_status", "voucher", "support", "unsupported", "continue",
+    "order_status", "voucher", "support", "unsupported", "continue", "more",
 ]
 Scope = Literal["new", "refine", "correct"]
 PRODUCT_INTENTS = {"detail", "sizes", "price", "buy", "add_cart"}
 ACTIONS = {"buy", "add_cart"}
-SHOPPING_INTENTS = PRODUCT_INTENTS | {"compare", "search", "promotions"}
+SHOPPING_INTENTS = PRODUCT_INTENTS | {"compare", "search", "promotions", "more"}
 
 
 class Target(BaseModel):
@@ -59,6 +59,8 @@ class Conversation:
     detail_size: str | None = None
     pending_action: Literal["buy", "add_cart"] | None = None
     pending_intent: Intent | None = None
+    # Product ids already suggested for the current filters, so "more" never repeats them.
+    seen: tuple[int, ...] = ()
 
     def summary(self) -> dict:
         return {

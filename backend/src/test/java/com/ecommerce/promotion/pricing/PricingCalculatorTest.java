@@ -80,6 +80,19 @@ class PricingCalculatorTest {
         assertThat(r.total()).isEqualByComparingTo("0");
         assertThat(r.total().scale()).isZero();
     }
+    @Test void fractionalMaximumDiscountIsNeverExceeded() {
+        // Admin input allows two decimals; whole-VND rounding must not push the discount above the cap.
+        var voucherResult = price(item("1000000",1),List.of(),List.of(),voucher("0","10","10000.50"),"0");
+        assertThat(voucherResult.orderDiscount().amount()).isEqualByComparingTo("10000");
+        assertThat(voucherResult.total()).isEqualByComparingTo("990000");
+        var tierResult = price(item("1000000",1),List.of(),List.of(tier(1,"0","10","25000.99")),null,"0");
+        assertThat(tierResult.orderDiscount().amount()).isEqualByComparingTo("25000");
+        // Integer caps and uncapped percentages keep their existing half-up rounding.
+        assertThat(price(item("1000000",1),List.of(),List.of(),voucher("0","10","10000"),"0")
+                .orderDiscount().amount()).isEqualByComparingTo("10000");
+        assertThat(price(item("99999",1),List.of(),List.of(),voucher("0","15",null),"0")
+                .orderDiscount().amount()).isEqualByComparingTo("15000");
+    }
     @Test void invalidInputsRejected() {
         assertThatIllegalArgumentException().isThrownBy(() -> price(item("10",0),List.of(),List.of(),null,"0"));
         assertThatIllegalArgumentException().isThrownBy(() -> price(item("-1",1),List.of(),List.of(),null,"0"));
