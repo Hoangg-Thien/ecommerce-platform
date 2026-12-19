@@ -53,9 +53,9 @@ function PaymentResultBody({ orderId }) {
       result.method === 'MOMO' ? 'Kết quả MoMo mô phỏng đã được ghi nhận.' : 'Đơn hàng của bạn đã được ghi nhận thanh toán thành công.'],
     MANUAL: [result.paid ? 'Đã thanh toán, cần xử lý thủ công' : 'Giao dịch cần đối soát',
       'Hệ thống cần xác minh hoặc xử lý đơn này. Chưa có xác nhận hoàn tiền. Vui lòng liên hệ hỗ trợ.'],
-    FAILED: ['Thanh toán thất bại', 'Backend đã ghi nhận kết quả thanh toán thất bại. Hãy kiểm tra đơn trước khi đặt lại.'],
+    FAILED: ['Thanh toán thất bại', 'Vui lòng kiểm tra đơn hàng trước khi thử lại.'],
     UNVERIFIED: ['Chưa xác minh được thanh toán', 'Không thể kết luận giao dịch thất bại. Bạn có thể xem đơn hàng hoặc quay lại kiểm tra sau.'],
-    PENDING: ['Đang xử lý giao dịch...', 'Đang chờ kết quả từ backend. Bạn có thể đóng trang và kiểm tra lại trong Đơn hàng của tôi.'],
+    PENDING: ['Đang xử lý giao dịch...', 'Bạn có thể đóng trang này và kiểm tra kết quả thanh toán sau trong mục “Đơn hàng của tôi”.'],
   };
   const [title, message] = messages[result.status];
   return (
