@@ -74,7 +74,7 @@ class Settings:
             }
         except ValueError:
             raise ValueError("Invalid numeric AI setting") from None
-        return cls(
+        settings = cls(
             chat_enabled=enabled == "true", groq_api_key=env.get("GROQ_API_KEY", ""),
             groq_model=env.get("GROQ_MODEL", MODEL), groq_base_url=env.get("GROQ_BASE_URL", BASE_URL).rstrip("/"),
             catalog_base_url=env.get("XOAI_API_BASE_URL", cls.catalog_base_url).rstrip("/"),
@@ -83,3 +83,6 @@ class Settings:
                                env.get("AI_CORS_ORIGINS", ",".join(DEFAULT_ORIGINS)).split(",") if origin.strip()),
             **limits,
         )
+        if settings.chat_enabled and not settings.service_token:
+            raise ValueError("AI_SERVICE_TOKEN is required when AI_CHAT_ENABLED=true")
+        return settings

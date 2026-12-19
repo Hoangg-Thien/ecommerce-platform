@@ -4,6 +4,7 @@ import { browser, until } from './browser.mjs';
 
 test('storefront chat persists a tab session, handles expiry and links to the catalog', async t => {
   process.env.VITE_AI_CHAT_ENABLED = 'true';
+  process.env.VITE_API_BASE_URL = 'http://localhost:8080/api/v1';
   const page = await browser();
   t.after(page.close);
   const { cdp, evaluate } = page;
@@ -17,11 +18,14 @@ test('storefront chat persists a tab session, handles expiry and links to the ca
     requestId: id, responseCode: status,
     responseHeaders: [{ name: 'Content-Type', value: 'application/json' },
       { name: 'Access-Control-Allow-Origin', value: 'http://127.0.0.1:5179' },
+      { name: 'Access-Control-Allow-Headers', value: 'Content-Type' },
+      { name: 'Access-Control-Allow-Methods', value: 'POST, OPTIONS, GET' },
       { name: 'Access-Control-Allow-Credentials', value: 'true' }],
     body: Buffer.from(JSON.stringify(data)).toString('base64'),
   });
   cdp.on('Fetch.requestPaused', ({ requestId, request }) => {
-    if (new URL(request.url).pathname === '/ai/chat') {
+    if (request.method === 'OPTIONS') return reply(requestId, 200, {});
+    if (new URL(request.url).pathname === '/api/v1/ai/chat') {
       bodies.push(JSON.parse(request.postData));
       requests.push(requestId);
     } else {

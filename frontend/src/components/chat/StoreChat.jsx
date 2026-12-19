@@ -1,3 +1,4 @@
+import { postChat } from './postChat';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle, Send, X } from 'lucide-react';
@@ -74,14 +75,7 @@ export default function StoreChat({ storageKey }) {
     setError('');
     setDraft('');
     try {
-      const response = await fetch('/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, ...(chat.sessionId && { session_id: chat.sessionId }) }),
-        credentials: 'omit',
-        redirect: 'error',
-        signal: controller.signal,
-      });
+      const response = await postChat(message, chat.sessionId, controller.signal);
       if (!response.ok) {
         if (response.status === 410) {
           save(emptyChat);
