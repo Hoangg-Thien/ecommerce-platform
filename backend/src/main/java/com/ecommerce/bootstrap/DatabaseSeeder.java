@@ -17,9 +17,11 @@ import java.util.Optional;
 import java.util.Random;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @Slf4j
 @Service
+@ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class DatabaseSeeder implements CommandLineRunner {
 
