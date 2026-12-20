@@ -1,4 +1,4 @@
-# XOÀI Chatbot trên Render
+# Triển khai chatbot XOÀI với FastAPI trên Render
 
 React gửi `POST /api/v1/ai/chat` đến Spring. Spring gửi `POST /ai/chat` đến Python. Chỉ Python gọi Groq. Python truy vấn catalog bằng GET trên `/api/v1/categories`, `/api/v1/products` và `/api/v1/products/{id}`. Dùng backend staging cho đợt thử đầu nếu có.
 
@@ -37,9 +37,9 @@ AI_CLIENT_RPM=12
 
 Chỉ thêm `GROQ_API_KEY=<provider-secret>` trước khi bật chat. Khi bật, cả key và service token đều bắt buộc. Giữ mặc định `GROQ_MODEL`, `GROQ_BASE_URL`. URL Spring chỉ chứa origin, không thêm `/api/v1`. Spring không gửi Origin, nên không cần thêm domain React vào `AI_CORS_ORIGINS` của Python.
 
-### Spring Boot
+### Spring Boot trên Northflank
 
-Tận dụng Web Service hiện có. Nếu tạo bản staging, chọn Docker, root ở gốc repository, Dockerfile `./Dockerfile`, build context `.`. Giữ build và entrypoint trong Dockerfile (Java 21). Dùng port 8080 cho cả `PORT` và `SERVER_PORT` nếu cần đặt port cố định cho service mới. Giữ health check hiện tại hoặc TCP mặc định. Không dùng endpoint chat làm health check.
+Dùng service `xoai-backend` trên Northflank. Nếu tạo bản staging, chọn Combined Service, dùng [Dockerfile](../Dockerfile) và build context ở gốc repository. Mở cổng HTTP `8080` và cấu hình các biến bên dưới trong Runtime variables. Dùng TCP trên cổng `8080` để kiểm tra khởi động vì endpoint chat có thể bị tắt.
 
 ```dotenv
 AI_GATEWAY_ENABLED=false
@@ -50,9 +50,9 @@ CORS_ALLOWED_ORIGINS=<existing-origins>,https://<frontend-host>
 
 Cấu hình CORS tương ứng thuộc tính `cors.allowed-origins`. Giữ các origin hợp lệ sẵn có, phân tách bằng dấu phẩy, không dùng wildcard. URL Python không có path, query hoặc thông tin đăng nhập. Gateway chỉ cho HTTP trên localhost và 127.0.0.1. Sai URL hoặc token thiếu/ngắn khiến gateway trả 503. Không cần thêm Groq key trên Spring.
 
-### React
+### React trên Vercel
 
-Render Static Site, root `frontend`, build `npm ci && npm run build`, publish `dist`. Giữ rewrite SPA `/*` đến `/index.html` nếu triển khai riêng. Đặt các biến trước khi build.
+Trên Vercel, chọn Vite, thư mục gốc `frontend/`, lệnh build `npm run build` và thư mục đầu ra `dist/`. [vercel.json](../frontend/vercel.json) chuyển các đường dẫn của React Router về `index.html`. Đặt các biến trước khi build.
 
 ```dotenv
 VITE_API_BASE_URL=https://<spring-host>/api/v1
@@ -63,7 +63,7 @@ Biến base URL dùng chung với storefront. Kiểm tra đúng backend trước
 
 ## Local
 
-Cấp biến qua IDE hoặc môi trường riêng từng tiến trình. Python không tự đọc file dotenv. Dùng các giá trị local trong `.env.example`. Spring chạy ở 8080, Python dùng `python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8100 --workers 1 --no-access-log` từ `ai-service`. React chạy `npm run dev` từ `frontend` ở 5173. Dùng cùng trình tự bật cờ như trên Render. Chạy các test mock bên dưới nếu không muốn dùng quota.
+Cấp biến qua IDE hoặc môi trường riêng từng tiến trình. Python không tự đọc file dotenv. Dùng các giá trị local trong `.env.example`. Spring chạy ở 8080, Python dùng `python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8100 --workers 1 --no-access-log` từ `ai-service`. React chạy `npm run dev` từ `frontend` ở 5173. Dùng cùng trình tự bật cờ như khi triển khai. Chạy các test mock bên dưới nếu không muốn dùng quota.
 
 ## Triển khai và kiểm tra
 

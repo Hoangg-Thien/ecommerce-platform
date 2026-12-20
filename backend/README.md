@@ -76,4 +76,4 @@ CI runs the backend tests and packages the executable JAR. [Backend workflow](..
 
 ## Deployment
 
-The repository Dockerfile runs the API with the `prod` profile. Set the database, JWT, and allowed-origin values in the service environment. PostgreSQL must support `pg_trgm` and `unaccent` for Flyway. Swagger UI and OpenAPI JSON remain public for demo use. [Render setup](../README.md#deployment)
+Northflank builds the [Dockerfile](../Dockerfile) from the repository root and exposes HTTP port `8080`. The API runs with the `prod` profile. Configure the Supabase JDBC connection, JWT secret and allowed frontend origins in Northflank runtime variables. Flyway requires `pg_trgm` and `unaccent`. Swagger UI and OpenAPI JSON remain public for demo use. [Deployment overview](../README.md#deployment)

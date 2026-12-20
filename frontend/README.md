@@ -87,7 +87,7 @@ npm run lint      # ESLint
 |---|---|---|
 | `VITE_API_BASE_URL` | Base URL of the backend API | `http://localhost:8080/api/v1` |
 
-Create a `.env` file in `frontend/` to override it (e.g. pointing at the deployed Render backend URL for a production build).
+For local overrides, use `frontend/.env`. On Vercel, set `VITE_API_BASE_URL` to the Northflank HTTPS origin followed by `/api/v1` and rebuild. Use `frontend/` as the project root so Vercel picks up the [React Router rewrites](vercel.json).
 
 ## XOÀI shopping assistant
 

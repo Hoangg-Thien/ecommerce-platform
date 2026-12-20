@@ -4,7 +4,7 @@ VNPay is an optional Sandbox payment method for the store. Sandbox transactions 
 
 ## Enable Sandbox checkout
 
-Set the following in the root `.env` for local use or in the backend service environment on Render. Use a public HTTPS backend or an HTTPS tunnel for local testing.
+Set the following in the root `.env` for local use or in the Spring Boot service’s runtime variables on Northflank. Use the public HTTPS backend for callbacks and the Vercel storefront origin for the customer redirect. For local testing, expose the backend through an HTTPS tunnel.
 
 | Variable | Setting |
 | --- | --- |

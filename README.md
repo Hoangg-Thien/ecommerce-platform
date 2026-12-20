@@ -1,8 +1,6 @@
 # XOÀI — E-Commerce Platform
 
-[Live demo](https://xoai-sneaker.vercel.app) · [Run locally](#local-development)
-
-The first API request may take longer after inactivity due to a Render cold start.
+[Live demo](https://xoai-sneaker.vercel.app/) · [Run locally](#local-development) · [Deployment](#deployment)
 
 | Storefront | Checkout | Admin orders |
 | --- | --- | --- |
@@ -125,12 +123,14 @@ GitHub Actions runs backend tests and packages the JAR on pushes and pull reques
 
 ## Deployment
 
-The multi-stage Dockerfile runs the backend as a non-root user with the `prod` Spring profile. Admin accounts require separate provisioning in this profile. Configure the services in the Render dashboard. [Backend Dockerfile](Dockerfile)
+| Component | Hosting | Deployment details |
+| --- | --- | --- |
+| React storefront and admin | Vercel | Vite builds `frontend/` into `dist/`. [SPA rewrites](frontend/vercel.json) support direct links. |
+| Spring Boot API | Northflank | The root [Dockerfile](Dockerfile) runs Java 21 on port `8080` with the `prod` profile. |
+| PostgreSQL | Supabase | Spring Boot connects over JDBC. Flyway tracks schema migrations. |
+| FastAPI chatbot (optional) | Render | The first reply may take longer after inactivity while the service starts. |
 
-- **Render backend** — Use a Docker web service built from the repository root. Set `DB_URL` (a PostgreSQL JDBC URL), `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET_KEY`, and `CORS_ALLOWED_ORIGINS` in the service environment. The database must permit Flyway to use `pg_trgm` and `unaccent`. [Render Docker documentation](https://render.com/docs/docker)
-- **Render frontend** — Use a static site rooted at `frontend/` with `NODE_VERSION=24`, build command `npm ci && npm run build`, and publish directory `dist`. Set `VITE_API_BASE_URL` to the HTTPS backend URL ending in `/api/v1` and add a `/*` → `/index.html` rewrite for client-side routes. [Render static site documentation](https://render.com/docs/static-sites)
-
-VNPay is disabled by default. Sandbox use requires HTTPS callbacks reachable from VNPay and manual handling for flagged payments or refunds. [Sandbox setup and operations](docs/VNPAY-SANDBOX.md)
+[Chatbot deployment](docs/chatbot-render.md) · [VNPay Sandbox setup](docs/VNPAY-SANDBOX.md)
 
 ## Project Status
 
