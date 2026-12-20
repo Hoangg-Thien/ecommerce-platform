@@ -1,6 +1,6 @@
 # XOÀI — E-Commerce Platform
 
-[Live demo](https://ecommerce-web-z14y.onrender.com/) · [Run locally](#local-development)
+[Live demo](https://xoai-sneaker.vercel.app) · [Run locally](#local-development)
 
 The first API request may take longer after inactivity due to a Render cold start.
 
